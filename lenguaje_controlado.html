@@ -815,7 +815,7 @@
         root: true,
         children: filteredGroups.map(g => groupToGraph(g))};
     
-      const width = Math.max(container.clientWidth, 1100);
+      const viewLeft = -140;
       // Separación vertical y horizontal
       const dx = 40;
       const dy = 210;
@@ -850,9 +850,6 @@
     
       const svg = d3.select('#treeGraph')
         .append('svg')
-        .attr('width', width)
-        .attr('height', 800)
-        .attr('viewBox', [-140, -60, width, 800])
         .style('font-family', 'inherit');
     
       const gLink = svg
@@ -896,13 +893,6 @@
           right.x - left.x + 180,
           500
         );
-    
-        svg
-          .attr('height', height)
-          .attr(
-            'viewBox',
-            [-140, left.x - 90, width, height]
-          );
     
         // ============================
         // CONEXIONES CURVAS
@@ -1166,8 +1156,21 @@
           .attr('x', 280)
           .text(d => d.children ? '−' : '+');
     
-        nodeEnter
-          .merge(node)
+        const visibleNodes = nodeEnter.merge(node);
+        let rightEdge = 0;
+        visibleNodes.each(function(d){
+          const bounds = this.getBBox();
+          rightEdge = Math.max(rightEdge, d.y + bounds.x + bounds.width);
+        });
+
+        // El SVG debe abarcar las etiquetas completas para habilitar el desplazamiento.
+        const width = Math.max(container.clientWidth, 1100, Math.ceil(rightEdge - viewLeft + 32));
+        svg
+          .attr('width', width)
+          .attr('height', height)
+          .attr('viewBox', [viewLeft, left.x - 90, width, height]);
+
+        visibleNodes
           .transition()
           .duration(350)
           .attr(
