@@ -430,6 +430,9 @@
         0 0 0 3px rgba(79,70,229,.12),
         0 5px 14px rgba(79,70,229,.10);
     }
+    .references-heading{font-size:1rem;margin:14px 0 8px}
+    .reference-list{display:grid;gap:10px}
+    .reference-card{border:1px solid #e2e8f0;border-radius:10px;padding:12px;overflow-wrap:anywhere}
   </style>
 </head>
 <body>
@@ -551,6 +554,23 @@
       };
     }
 
+    function addReferences(term, row, fields){
+      const columns = [
+        [fields.definition, fields.source, fields.link],
+        ['definicion_termino2', 'fuente_termino_2', 'link_fuente_termino_2'],
+        ['definicion_termino3', 'fuente_termino_3', 'link_fuente_termino_3'],
+        ['definicion_termino4', 'fuente_termino4', 'link_fuente_termino4']
+      ];
+      const references = term.references ??= [];
+      for(const [definition, source, link] of columns){
+        const [def, citation, url] = [definition, source, link].map(key => String(row[key] ?? '').trim());
+        if(!def && !citation && !url) continue;
+        if(!references.some(ref => ref.def === def && ref.source === citation && ref.link === url)){
+          references.push({def, source: citation, link: url});
+        }
+      }
+    }
+
     function groupByHierarchy(rows, F){
       const map = new Map();
       const getGroup=(p)=>{if(!map.has(p)) map.set(p, {name:p, typeGeneral:'', pDef:'', pSource:'', pLink:'', children:[], _childMap:new Map()}); return map.get(p); };
@@ -578,6 +598,7 @@
           g.pDef = r?.[F.definition] ?? g.pDef;
           g.pSource = r?.[F.source] ?? g.pSource;
           g.pLink = r?.[F.link] ?? g.pLink;
+          addReferences(g, r, F);
           continue;
         }
 
@@ -589,17 +610,20 @@
           leaf.def   = r?.[F.definition] ?? leaf.def;
           leaf.source= r?.[F.source] ?? leaf.source;
           leaf.link  = r?.[F.link] ?? leaf.link;
+          addReferences(leaf, r, F);
         } else if(hasSub){
           const ch = getChild(g, chVal || '(término)');
           const sub = getSub(ch, stVal);
           sub.def   = r?.[F.definition] ?? sub.def;
           sub.source= r?.[F.source] ?? sub.source;
           sub.link  = r?.[F.link] ?? sub.link;
+          addReferences(sub, r, F);
         } else {
           const ch = getChild(g, chVal || '(término)');
           ch.def   = r?.[F.definition] ?? ch.def;
           ch.source= r?.[F.source] ?? ch.source;
           ch.link  = r?.[F.link] ?? ch.link;
+          addReferences(ch, r, F);
         }
       }
 
@@ -619,9 +643,7 @@
       const root = {
         name: g.name,
         level: 'Término padre',
-        def: g.pDef || '',
-        source: g.pSource || '',
-        link: g.pLink || '',
+        references: g.references,
         children: []
       };
     
@@ -635,9 +657,7 @@
         const childNode = {
           name: ch.name,
           level: 'Término hijo',
-          def: ch.def || '',
-          source: ch.source || '',
-          link: ch.link || '',
+          references: ch.references,
           children: []
         };
     
@@ -646,9 +666,7 @@
             const subNode = {
               name: s.name,
               level: 'Subtérmino',
-              def: s.def || '',
-              source: s.source || '',
-              link: s.link || '',
+              references: s.references,
               children: []
             };
   
@@ -658,9 +676,7 @@
                 subNode.children.push({
                   name: s1.name,
                   level: 'Subtérmino 1',
-                  def: s1.def || '',
-                  source: s1.source || '',
-                  link: s1.link || ''
+                  references: s1.references,
                 });
               }
             }
@@ -696,6 +712,39 @@
       return {row,chev};
     }
 
+    function renderReferences(container, term){
+      if(!term.references?.length) return;
+      const heading = document.createElement('h3');
+      heading.className = 'references-heading';
+      heading.textContent = 'Definiciones y fuentes';
+      const list = document.createElement('div');
+      list.className = 'reference-list';
+      for(const ref of term.references){
+        const card = document.createElement('article');
+        card.className = 'reference-card';
+        if(ref.def){
+          const definition = document.createElement('div');
+          definition.className = 'def';
+          definition.textContent = ref.def;
+          card.append(definition);
+        }
+        const meta = document.createElement('div');
+        meta.className = 'meta';
+        if(ref.source) meta.append(Object.assign(document.createElement('span'), {textContent: ref.source}));
+        if(/^https?:\/\//i.test(ref.link)){
+          const anchor = document.createElement('a');
+          anchor.href = ref.link;
+          anchor.target = '_blank';
+          anchor.rel = 'noopener';
+          anchor.textContent = 'Abrir fuente';
+          meta.append(anchor);
+        }
+        if(meta.childNodes.length) card.append(meta);
+        list.append(card);
+      }
+      container.append(heading, list);
+    }
+
   function renderTree(g){
     const tree=$('#tree'); tree.innerHTML='';
     if(!g){ tree.innerHTML='<div class="empty">Selecciona un término</div>'; return; }
@@ -706,11 +755,7 @@
       const isGhostLeaf = ch.name === '(término)' && (!ch.subs || ch.subs.length === 0);
       if (isGhostLeaf){
         const leaf=document.createElement('div'); leaf.className='node';
-        if(ch.def){ const def=document.createElement('div'); def.className='leaf-def'; def.textContent=ch.def; leaf.append(def); }
-        const meta=document.createElement('div'); meta.className='meta';
-        if(ch.source) meta.append(Object.assign(document.createElement('span'),{textContent:ch.source}));
-        if(ch.link){ const a=document.createElement('a'); a.href=ch.link; a.target='_blank'; a.rel='noopener'; a.textContent='Abrir fuente'; meta.append(a); }
-        if(meta.childNodes.length) leaf.append(meta);
+        renderReferences(leaf, ch);
         tree.append(leaf);
         continue;
       }
@@ -720,44 +765,28 @@
       const {row,chev}=createNodeHeader(ch.name); n.append(row);
       const body=document.createElement('div'); body.className='body'; body.style.display='none';
   
+      renderReferences(body, ch);
       if(ch.subs && ch.subs.length){
         for(const s of ch.subs){
           const n2=document.createElement('div'); n2.className='node'; n2.style.marginTop='8px';
           const {row:row2,chev:chev2}=createNodeHeader(s.name); n2.append(row2);
           const body2=document.createElement('div'); body2.className='body'; body2.style.display='none';
   
+          renderReferences(body2, s);
           if(Array.isArray(s.subs) && s.subs.length){
             for(const s1 of s.subs){
               const leaf=document.createElement('div'); leaf.className='node'; leaf.style.marginTop='8px';
               const leafTitle=document.createElement('h4'); leafTitle.textContent=s1.name; leaf.append(leafTitle);
-              if(s1.def){ const def=document.createElement('div'); def.className='leaf-def'; def.textContent=s1.def; leaf.append(def); }
-              const meta=document.createElement('div'); meta.className='meta';
-              if(s1.source) meta.append(Object.assign(document.createElement('span'),{textContent:s1.source}));
-              if(s1.link){ const a=document.createElement('a'); a.href=s1.link; a.target='_blank'; a.rel='noopener'; a.textContent='Abrir fuente'; meta.append(a); }
-              if(meta.childNodes.length) leaf.append(meta);
+              renderReferences(leaf, s1);
               body2.append(leaf);
             }
-          } else {
-            const leaf=document.createElement('div'); leaf.className='node'; leaf.style.marginTop='8px';
-            if(s.def){ const def=document.createElement('div'); def.className='leaf-def'; def.textContent=s.def; leaf.append(def); }
-            const meta=document.createElement('div'); meta.className='meta';
-            if(s.source) meta.append(Object.assign(document.createElement('span'),{textContent:s.source}));
-            if(s.link){ const a=document.createElement('a'); a.href=s.link; a.target='_blank'; a.rel='noopener'; a.textContent='Abrir fuente'; meta.append(a); }
-            if(meta.childNodes.length) leaf.append(meta);
-            body2.append(leaf);
           }
-  
+
           row2.addEventListener('click',()=>{ const open=body2.style.display==='block'; body2.style.display=open?'none':'block'; chev2.textContent=open?'▸':'▾'; });
           n2.append(body2); body.append(n2);
         }
-      } else {
-        if(ch.def){ const def=document.createElement('div'); def.className='leaf-def'; def.textContent=ch.def; body.append(def); }
-        const meta=document.createElement('div'); meta.className='meta';
-        if(ch.source) meta.append(Object.assign(document.createElement('span'),{textContent:ch.source}));
-        if(ch.link){ const a=document.createElement('a'); a.href=ch.link; a.target='_blank'; a.rel='noopener'; a.textContent='Abrir fuente'; meta.append(a); }
-        if(meta.childNodes.length) body.append(meta);
       }
-  
+
       row.addEventListener('click',()=>{ const open=body.style.display==='block'; body.style.display=open?'none':'block'; chev.textContent=open?'▸':'▾'; });
       n.append(body); tree.append(n);
     }
@@ -1159,72 +1188,20 @@
     
 
     function showNodeInfo(data){
-        const box = document.querySelector('#nodeInfo');
-        // Detectar automáticamente cuál botón está activo
-        const activeType =
-          document.querySelector('.map-type.active')?.dataset.type || 'SDM';
-        let html = `
-          <h3>${data.name || ''}</h3>
-        `;
-      
-        if(data.def){
-          html += `
-            <div class="detail-section">
-              <div class="detail-section-title">
-                Definición
-              </div>
-      
-              <div class="node-definition">
-                ${data.def}
-              </div>
-            </div>
-          `;
-        }
-      
-        if(data.source){
-          html += `
-            <div class="detail-section">
-              <div class="detail-section-title">
-                Fuente
-              </div>
-      
-              <div class="detail-source">
-                ${data.source}
-              </div>
-            </div>
-          `;
-        }
-      
-        if(data.link){
-          html += `
-            <div class="detail-actions">
-              <a
-                href="${data.link}"
-                target="_blank"
-                rel="noopener"
-                class="detail-link"
-              >
-                Abrir fuente ↗
-              </a>
-            </div>
-          `;
-        }
-      
-        box.innerHTML = html;
-        box.style.display = 'block';
-      }
-          
+      const box = $('#nodeInfo');
+      const title = document.createElement('h3');
+      title.textContent = data.name || '';
+      box.replaceChildren(title);
+      renderReferences(box, data);
+      box.style.display = 'block';
+    }
 
     function selectParent(name){
       const g = GROUPS.find(x=>x.name===name); if(!g) return;
       $$('.item').forEach(n=>n.classList.toggle('active', n.dataset.name===name));
       const d=$('#detail'); d.innerHTML='';
       const title=document.createElement('h2'); title.className='title'; title.textContent=g.name; d.append(title);
-      if(g.pDef){ const def=document.createElement('div'); def.className='def'; def.textContent=g.pDef; d.append(def); }
-      const meta=document.createElement('div'); meta.className='meta';
-      if(g.pSource) meta.append(Object.assign(document.createElement('span'),{textContent:g.pSource}));
-      if(g.pLink){ const a=document.createElement('a'); a.href=g.pLink; a.target='_blank'; a.rel='noopener'; a.textContent='Abrir fuente'; meta.append(a); }
-      if(meta.childNodes.length) d.append(meta);
+      renderReferences(d, g);
       renderTree(g);
     }
 
@@ -1344,5 +1321,7 @@ $$('.map-type').forEach(btn => {
   </script>
 </body>
 </html>
+
+
 
 
